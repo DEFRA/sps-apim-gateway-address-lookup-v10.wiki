@@ -60,8 +60,8 @@ Per environment (e.g., `base`, `dev`, `test`, `pre`) under both `external` and `
 
 ```powershell
 -RootPath         Path to the repository root to validate
--ParentFolders    Array of roots to validate (default: @("external","internal"))
--Environments     Array of environments to check     (default: @("base","dev","test","pre"))
+-Journey          Array of roots to validate: external, internal, both (default: @("both"))
+-Environments     Array of environments to check: base, dev, pre, tst, all   (default: @("all"))
 ```
 
 **Exit codes:**
@@ -74,10 +74,20 @@ Per environment (e.g., `base`, `dev`, `test`, `pre`) under both `external` and `
 From the repository root:
 
 ```powershell
-pwsh .\scripts\Validate-APIMStructure.ps1 `
-  -RootPath . `
-  -ParentFolders @("external","internal") `
-  -Environments @("base","dev","test","pre")
+# Validate only the external journey in base:
+pwsh -File .\scripts\Validate-APIMStructure.ps1 -Journey external -Environment base -FailOnError
+
+# Validate both journeys across all four envs:
+pwsh -File .\scripts\Validate-APIMStructure.ps1 -Journey both -Environment all -FailOnError
+
+# If you ever rename the resource folders, override:
+pwsh -File .\scripts\Validate-APIMStructure.ps1 `
+  -Journey internal -Environment pre `
+  -ApiName 'address-lookup-v10' `
+  -ProductName 'addresslookup-product' `
+  -VersionSetName 'addressLookupVersionset' `
+  -NamedValueName 'addresslookupv10-backend-scopeid' -FailOnError
+
 ```
 
 **Tip (emoji in console):**
@@ -106,26 +116,3 @@ Sample final output:
 
 (exit code = 1)
 ```
-
-## 🤖 GitHub Actions
-
-### Minimal workflow (matches your current configuration)
-
-Create/keep this at `.github/workflows/validation.yml`:
-
-```yaml
-name: Validate APIM Structure
-
-on:
-  pull_request:
-    branches: [ master, develop ]
-
-jobs:
-  validate-apim-structure:
-    runs-on: windows-latest
-
-    steps:
-      - name: Checkout Repository
-        uses: actions/checkout@v4
-
-      - name: Run APIM
