@@ -1,118 +1,212 @@
-# APIM Structure Validation (Pre‑Publish Check)
+# APIM Repository Structure Validation — How It Works & How to Use It
 
-This page documents our **APIM structure validation** that runs locally and in **GitHub Actions**. It verifies that the repository layout and key artifacts are present and minimally valid before any publish/deploy happens.
+This page documents the **APIM repo structure validator** implemented in `Validate-APIMStructure.ps1`. Use it to enforce a consistent folder and file layout across **journeys** (`external`, `internal`) and **environments** (`base`, `dev`, `pre`, `tst`), and to run lightweight content checks on JSON/YAML/XML files.
 
-## Goals
 
-- Catch **missing folders/files** in `external/` and `internal/` trees **per environment**.
-- Validate essential **JSON/YAML/XML** content early (fast feedback).
-- Provide **clear pass/fail icons** in logs and a **non‑zero exit code** to fail CI on errors.
-- (Optional) Write a **job summary** in GitHub Actions without modifying the script.
+## ✨ What the script validates
 
-## Repository Layout Expected
+- **Journeys supported:** `external`, `internal`, or `both`.
+- **Environments supported:** `base`, `dev`, `pre`, `tst`, or `all`.
+- **Mandatory structure:** Ensures required folders and files exist at the exact subpaths (case-insensitive alternatives are allowed for some files).
+- **Content checks:**
+  - JSON fields inside `apiInformation.json`, `productInformation.json`, `versionSetInformation.json`, `namedValueInformation.json`.
+  - OpenAPI YAML essentials in `Specification.yaml` / `.yml`.
+  - Minimal policy shape in `Policy.xml`.
+- **CI friendliness:** Writes a **GitHub Actions step summary**, sets **step outputs**, and can **exit non‑zero** to fail the workflow when requested.
 
-Per environment (e.g., `base`, `dev`, `test`, `pre`) under both `external` and `internal`:
 
+
+## 🧭 Expected repo layout
+
+For each selected journey and environment, the script expects these paths (shown with defaults for names):
+
+```powershell
+<journey>/<environment>/
+├─ apis/
+│  └─ address-lookup-v10/
+│     ├─ apiInformation.json (or apinformation.json)
+│     ├─ Specification.yaml (or specification.yaml / specification.yml)
+│     └─ Policy.xml (or policy.xml)
+│
+├─ products/
+│  └─ addresslookup-product/
+│     ├─ productInformation.json
+│     └─ apis/
+│        └─ address-lookup-v10/
+│           └─ productApiInformation.json
+│
+├─ version sets/
+│  └─ addressLookupVersionset/
+│     └─ versionSetInformation.json
+│
+└─ named values/
+   └─ addresslookupv10-backend-scopeid/
+      └─ namedValueInformation.json
 ```
-<root>/
-  external|internal/
-    base|dev|test|pre/
-      apis/
-        apiInformation.json
-        Specification.yaml
-        Policy.xml
-      products/
-        productInformation.json
-        productApiInformation.json
-      version sets/
-        versionSetInformation.json
-      named values/
-        namedValueInformation.json
-```
+
+
+Note: Resource names are configurable via parameters (see below).
+---
+
+## ⚙️ Parameters
+
+| Parameter | Type | Default | Allowed Values | Purpose |
+|---|---|---|---|---|
+| `-RootPath` | `string` | `"."` | — | Repository root to validate under. |
+| `-Journey` | `string` | `both` | `external`, `internal`, `both` | Which journey folders to validate. |
+| `-Environment` | `string` | `all` | `base`, `dev`, `pre`, `tst`, `all` | Which environments to validate. |
+| `-ApiName` | `string` | `address-lookup-v10` | — | API folder name under `apis/`. |
+| `-ProductName` | `string` | `addresslookup-product` | — | Product folder name under `products/`. |
+| `-VersionSetName` | `string` | `addressLookupVersionset` | — | Version set folder name under `version sets/`. |
+| `-NamedValueName` | `string` | `addresslookupv10-backend-scopeid` | — | Named value folder under `named values/`. |
+| `-FailOnError` | `switch` | *(not set)* | — | If provided, exits with non‑zero code when issues are found. |
 
 ---
 
-## What the Script Validates
+## 🔍 File-level validation rules
 
-**Presence:**
-- `external/<env>/apis`, `products`, `version sets`, `named values`
-- Required files under each of the folders above
+### APIs → `apis/<ApiName>/`
+- **`apiInformation.json`** *(or `apinformation.json`)* must include:
+  - `properties.path`
+  - `properties.apiVersion`
+  - `properties.apiVersionSetId`
+  - `properties.isCurrent`
+  - `properties.displayName`
+  - `properties.protocols`
+  - `properties.serviceUrl`
+  - `properties.subscriptionRequired`
+- **`Specification.yaml` / `specification.yaml` / `specification.yml`** must:
+  - Start with an **OpenAPI/Swagger** version key (`openapi:` or `swagger:`).
+  - Contain top-level `info:` and `paths:` sections.
+  - Handles UTF‑8 BOM and leading spaces.
+- **`Policy.xml` / `policy.xml`** must contain:
+  - Root `<policies>` element and an `<inbound>` section.
 
-**Content checks (fast heuristics):**
-- `apiInformation.json`  
-  `properties.path`, `properties.apiVersion`, `properties.apiVersionSetId`, `properties.isCurrent`, `properties.displayName`, `properties.protocols`, `properties.serviceUrl`, `properties.subscriptionRequired`
-- `productInformation.json`  
-  `properties.displayName`, `properties.description`, `properties.state`, `properties.subscriptionRequired`
-- `namedValueInformation.json`  
-  `properties.displayName`, `properties.secret`, `properties.tags`, `properties.value`
-- `versionSetInformation.json`  
-  `properties.displayName`, `properties.versioningScheme`
-- `Specification.yaml`  
-  Must contain `openapi`/`swagger`, `info:`, and `paths:`
-- `Policy.xml`  
-  Must contain `<policies>`, `<inbound>`, and markers for `<validate-jwt>` + `<openid-config>` + `<audience>` + `<issuer>`, and `<rate-limit>` with `calls` + `renewal-period`
+### Products → `products/<ProductName>/`
+- **`productInformation.json`** must include:
+  - `properties.displayName`, `properties.description`, `properties.state`.
+- **`products/<ProductName>/apis/<ApiName>/productApiInformation.json`** exists (no content validation in current version).
 
-> These are **repo‑sanity checks**. Full policy evaluation still occurs in APIM at publish time.
+### Version Sets → `version sets/<VersionSetName>/`
+- **`versionSetInformation.json`** must include:
+  - `properties.displayName`, `properties.versioningScheme`.
 
-## Script Parameters
+### Named Values → `named values/<NamedValueName>/`
+- **`namedValueInformation.json`** must include:
+  - `properties.displayName`, `properties.secret`, `properties.tags`, `properties.value`.
 
-> The script has no mandatory named switches other than `-RootPath`; the others default sensibly.
+---
+
+## ✅ Output & results
+
+The script compiles a **markdown summary** (great for CI visibility) and determines a final status:
+
+- **Pass:** `✅ Validation PASSED. All checks successful.`
+- **Fail:** `❌ Validation FAILED. <N> issue(s) found.`
+
+**When running inside GitHub Actions:**
+- Writes the full markdown to **`$GITHUB_STEP_SUMMARY`**.
+- Appends outputs to **`$GITHUB_OUTPUT`**:
+  - `result` → pass/fail message
+  - `exit_code` → `0` (pass) or `1` (fail)
+
+If `-FailOnError` is set and there are issues, the script exits with code `1`.
+
+---
+
+## ▶️ How to run (local)
 
 ```powershell
--RootPath         Path to the repository root to validate
--Journey          Array of roots to validate: external, internal, both (default: @("both"))
--Environments     Array of environments to check: base, dev, pre, tst, all   (default: @("all"))
+# Validate only the base environment for the external journey
+pwsh -File .\Validate-APIMStructure.ps1 -Journey external -Environment base -FailOnError
+
+# Validate all environments for both journeys
+pwsh -File .\Validate-APIMStructure.ps1 -Journey both -Environment all -FailOnError
+
+# Validate under a specific root with custom resource names
+pwsh -File .\Validate-APIMStructure.ps1 `
+  -RootPath c:\repos\sps-apim-gateway `
+  -Journey internal `
+  -Environment dev `
+  -ApiName my-api `
+  -ProductName my-product `
+  -VersionSetName my-version-set `
+  -NamedValueName my-named-value `
+  -FailOnError
+
+##🤖 Using in GitHub Actions
+Minimal step example:
+
+```yaml
+name: Validate APIM Structure
+on:
+  pull_request:
+    paths:
+      - '**.json'
+      - '**.yaml'
+      - '**.yml'
+      - '**/Policy.xml'
+  push:
+    branches: [ main ]
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup PowerShell
+        uses: PowerShell/PowerShell@v1
+
+      - name: Validate APIM layout
+        shell: pwsh
+        run: |
+          ./Validate-APIMStructure.ps1 -Journey both -Environment all -FailOnError
+
+      - name: Gate on result (optional)
+        if: failure()
+        run: echo "APIM structure validation failed." && exit 1
 ```
 
-**Exit codes:**
-- `0` → All checks passed
-- `1` → One or more errors found
+The script automatically writes a detailed summary to the job summary. No extra piping is required.
 
 
-## Local Usage
-
-From the repository root:
-
-```powershell
-# Validate only the external journey in base:
-pwsh -File .\scripts\Validate-APIMStructure.ps1 -Journey external -Environment base -FailOnError
-
-# Validate both journeys across all four envs:
-pwsh -File .\scripts\Validate-APIMStructure.ps1 -Journey both -Environment all -FailOnError
-
-# If you ever rename the resource folders, override:
-pwsh -File .\scripts\Validate-APIMStructure.ps1 `
-  -Journey internal -Environment pre `
-  -ApiName 'address-lookup-v10' `
-  -ProductName 'addresslookup-product' `
-  -VersionSetName 'addressLookupVersionset' `
-  -NamedValueName 'addresslookupv10-backend-scopeid' -FailOnError
-
-```
-
-**Tip (emoji in console):**
-```powershell
-[Console]::OutputEncoding = [System.Text.Encoding]::UTF8
-```
+## 🔎 APIM Validation Summary
+Journeys: external, internal
+Environments: base, dev, pre, tst
+Journey | Env | Item | Status
+------ | --- | ---- | ------
+external | dev | apis/address-lookup-v10 | ✅ apiInformation.json
+external | dev | apis/address-lookup-v10 | ✅ Specification.yaml
+external | dev | apis/address-lookup-v10 | ❌ Missing Policy.xml
+...
+❌ Validation FAILED. 1 issue(s) found.
+### Issues:
+Missing file in '.../apis/address-lookup-v10': one of [Policy.xml, policy.xml]
 
 
-## Icons in Console
+## 🔧 Customization tips
 
-The script writes with icons for readability:
+* Add more APIs/products: Invoke the script multiple times with different -ApiName / -ProductName, or parameterize via your CI matrix.
+* Stricter policy checks: Extend Validate-PolicyXml to validate outbound/backend sections or specific policy elements.
+* Additional JSON fields: Update Validate-NestedJsonFields call sites to include new property checks.
+* OpenAPI rules: Enhance Validate-YamlOpenAPI with schema validation or linter integration (e.g., spectral) if needed.
 
-- **Pass** → `✔️`
-- **Fail** → `❌`
+## 🚨 Troubleshooting
 
-Sample final output:
+| Symptom                              | Likely Cause                                | Fix                                                                 |
+|--------------------------------------|--------------------------------------------|---------------------------------------------------------------------|
+| `Missing environment folder`         | Journey/environment folder doesn’t exist  | Create `<journey>/<environment>/` folders or adjust `-Journey` / `-Environment`. |
+| `Missing file ... one of [...]`      | Required file not found (case-insensitive search) | Add the missing file with one of the accepted names.              |
+| `Invalid JSON format`                | Malformed JSON                            | Validate/format JSON; ensure trailing commas are removed.          |
+| `Missing OpenAPI/Swagger version`    | YAML doesn’t declare `openapi:`/`swagger:` near top | Add the version key and `info:`/`paths:` sections.               |
+| `Missing <policies> root element`    | Policy file not wrapped in `<policies>`   | Wrap inbound/outbound sections in `<policies>...</policies>`.      |
 
-```text
-✔️ Folder exists: D:\...\external\base\apis
-✔️ File exists:   D:\...\external\base\apis\Specification.yaml
-❌ Missing file:  D:\...\external\base\products\productInformation.json
+📎 Script header (reference)
+Synopsis: Validates APIM repository structure for the new journeys & environments.
+Examples:
 
-❌ Validation FAILED. 2 issue(s) found:
-❌ Missing file: D:\...\external\base\products\productInformation.json
-❌ Missing folder: D:\...\internal\base\products
-
-(exit code = 1)
+```poweshell
+pwsh -File .\Validate-APIMStructure.ps1 -Journey external -Environment base -FailOnError
+pwsh -File .\Validate-APIMStructure.ps1 -Journey both -Environment all -FailOnError
 ```
