@@ -1,5 +1,4 @@
-
-# 🧪 Local APIM Validation – Developer Guide (Windows & macOS)
+# Local APIM Validation – Developer Guide (Windows & macOS)
 
 This page explains how to run the APIM validation scripts locally.  
 These scripts replicate the exact same checks that run in GitHub Actions:
@@ -13,7 +12,7 @@ Running these locally ensures your changes pass validation **before** creating a
 
 ---
 
-## 📌 1. Install PowerShell 7+ (`pwsh`)
+## 1. Install PowerShell 7+ (`pwsh`)
 
 PowerShell 7 works on both **Windows** and **macOS** and matches the environment used in CI.
 
@@ -54,7 +53,7 @@ pwsh --version
 
 ---
 
-## 📌 2. Allow Script Execution (Windows & macOS)
+## 2. Allow Script Execution (Windows & macOS)
 
 If you see:
 
@@ -70,7 +69,7 @@ This only applies to the **current terminal session**.
 
 ---
 
-## 📌 3. Running the APIM Structure Validator
+## 3. Running the APIM Structure Validator
 
 Run this from the **root of the repository**:
 
@@ -86,7 +85,7 @@ pwsh ./scripts/Validate-APIMStructure.ps1 `
 
 ---
 
-## 📌 4. Running the APIM Policy Rules Validator
+## 4. Running the APIM Policy Rules Validator
 
 ```pwsh
 pwsh ./scripts/Validate-APIMPolicyRules.ps1 `
@@ -100,7 +99,7 @@ pwsh ./scripts/Validate-APIMPolicyRules.ps1 `
 
 ---
 
-## 📌 5. Combined Validation (Recommended)
+## 5. Combined Validation (Recommended)
 
 If your repo includes a combined local runner (`Validate-Local.ps1`):
 
@@ -125,7 +124,7 @@ The combined validator generates a full detailed report:
 
 ---
 
-## 📌 6. One‑click VS Code Task (Optional)
+## 6. One‑click VS Code Task (Optional)
 
 Create:
 
@@ -160,7 +159,7 @@ Run via:
 
 ---
 
-## 📌 7. Troubleshooting
+## 7. Troubleshooting
 
 ### ❗ `pwsh: command not found`
 - Install **PowerShell 7+**
@@ -189,7 +188,7 @@ This produces a full diagnostic report.
 
 ---
 
-## 📌 8. FAQ
+## 8. FAQ
 
 ### Do I need PowerShell 7?
 **Yes** — required for cross‑platform compatibility and alignment with GitHub Actions.
@@ -222,7 +221,7 @@ pwsh ./scripts/Validate-Local.ps1
 
 ---
 
-## 📌 9. Summary
+## 9. Summary
 
 | Feature | Windows | macOS |
 |--------|---------|--------|
